@@ -8,7 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
-    && python -m nltk.downloader -d ${NLTK_DATA} stopwords wordnet omw-1.4
+    && python -m nltk.downloader -d ${NLTK_DATA} punkt punkt_tab stopwords wordnet omw-1.4
 
 COPY app ./app
 COPY migrations ./migrations
