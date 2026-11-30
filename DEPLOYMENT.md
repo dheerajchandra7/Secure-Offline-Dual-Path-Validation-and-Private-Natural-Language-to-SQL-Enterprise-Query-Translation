@@ -13,7 +13,7 @@ The BGE encoder loads lazily and downloads BAAI/bge-base-en-v1.5 on first infere
 
 From the repository root:
 
-    pip install -r backend/requirements.txt
+    pip install -r major_project/requirements.txt
     python major_project/train_bge_anc.py
 
 Or run major_project/BGE_Base_ANC_Final_Local.ipynb from the major_project folder. Both entry points import the shared standalone estimator from major_project/model_runtime/anc_model.py. They do not import the FastAPI backend.
