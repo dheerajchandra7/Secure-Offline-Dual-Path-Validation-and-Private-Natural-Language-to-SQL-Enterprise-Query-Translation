@@ -111,7 +111,7 @@ def _load_classifier(model_path: str, labels_path: str):
             raise ValueError("Classifier does not expose predict().")
         return classifier, labels
     except Exception as exc:
-        raise ModelInferenceError("Could not load the notebook-generated classifier and label mapping.") from exc
+        raise ModelInferenceError("Could not load the trained BGE-Base classifier and label mapping.") from exc
 
 class BGEBaseNotebookAdapter:
     def predict(self, records: Sequence[Mapping[str, Any]], *, artifact_root: Path,
@@ -154,4 +154,4 @@ class BGEBaseNotebookAdapter:
         except ModelInferenceError:
             raise
         except Exception as exc:
-            raise ModelInferenceError(f"{algorithm} prediction failed. Check that notebook artifacts match the BGE-Base pipeline.") from exc
+            raise ModelInferenceError(f"{algorithm} prediction failed. Retrain artifacts with major_project/train_bge_anc.py and verify the backend feature pipeline version.") from exc
