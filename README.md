@@ -11,10 +11,12 @@ DualPath is a private model workspace for model discovery, benchmark uploads, in
 - backend/app/services/: model registry and BGE inference adapter.
 - backend/migrations/: Alembic database migrations.
 - backend/Dockerfile: API container build (repository root is the Docker build context).
+- backend/requirements.txt: API runtime dependencies.
 - major_project/Dataset/: source benchmark CSV (read-only).
 - major_project/model_runtime/: shared ANC estimator; independent of FastAPI.
 - major_project/metrics_calculator.py: local notebook metric helper.
-- major_project/modelbert/: generated model files (gitignored).
+- major_project/requirements.txt: notebook and training dependencies.
+- major_project/modelbert/: generated model files (gitignored; see its README).
 - major_project/train_bge_anc.py: reproducible training entry point.
 - major_project/BGE_Base_ANC_Train.ipynb: lightweight Jupyter runner for the training script.
 - docker-compose.yml: local full-stack development.
@@ -32,9 +34,9 @@ Targets are Level and Execution_Success. Repeated NL_Query values are checked fo
 
 ## Local training
 
-From the repository root:
+Install the notebook/training dependencies and run from the repository root:
 
-    pip install -r backend/requirements.txt
+    pip install -r major_project/requirements.txt
     python major_project/train_bge_anc.py
 
 The script and notebooks write classifier files, target label mappings, an embedding cache, and evaluation_metrics.json into major_project/modelbert/. These binary artifacts are intentionally excluded from Git. Keep them in private storage and provide them to the deployed API host.
