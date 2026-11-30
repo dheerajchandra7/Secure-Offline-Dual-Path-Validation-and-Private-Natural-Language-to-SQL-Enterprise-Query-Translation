@@ -243,7 +243,7 @@ def main():
     df = load_texts_and_labels(data_path)
     cleaned = clean_queries(df["NL_Query"].fillna("").astype(str).tolist())
 
-    cache = MODEL_DIR / "X_BGE_Base_Embeddings_NL_Query_only.pkl"
+    cache = MODEL_DIR / "X_BGE_Base_Embeddings_NL_Query_raw_v2.pkl"
     if cache.is_file():
         X = joblib.load(cache)
         if len(X) != len(cleaned):
