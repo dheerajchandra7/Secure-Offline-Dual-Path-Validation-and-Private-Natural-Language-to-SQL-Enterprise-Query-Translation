@@ -48,7 +48,7 @@ def _build_catalog() -> tuple[ModelSpec, ...]:
                 display_name=f"{'BGE-ANC' if proposed else 'BGE-Base'} · {algorithm} · {target}",
                 family="bge_base_classifier",
                 target_column=target,
-                description=f"BGE-Base normalized CLS embeddings with {description}.",
+                description=f"BGE-Base normalized CLS embeddings plus query-structure features with {description}.",
                 artifact_path=artifact,
                 required_files=(artifact, f"major_project/modelbert/labels_{target}.npy"),
                 adapter_key="bge_base_notebook",
@@ -71,7 +71,7 @@ def resolve_artifact_path(relative_path: str) -> Path:
 def _availability(spec: ModelSpec) -> tuple[bool, str | None]:
     missing = [p for p in spec.required_files if not resolve_artifact_path(p).is_file()]
     if missing:
-        return False, "Train the uploaded BGE-Base ANC notebook first. Missing: " + ", ".join(missing)
+        return False, "Run python major_project/train_bge_anc.py from the repository root. Missing: " + ", ".join(missing)
     if spec.adapter_key not in _ADAPTERS:
         return False, f"No trusted inference adapter is registered for '{spec.adapter_key}'."
     return True, None
