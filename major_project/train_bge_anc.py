@@ -37,8 +37,8 @@ DATA_CANDIDATES = [
     ROOT / "Dataset" / "benchmark_results.csv",
 ]
 MODEL_DIR = ROOT / "major_project" / "modelbert"
-sys.path.insert(0, str(ROOT / "backend"))
-from app.services.anc_model import AttentionNearestCentroid
+sys.path.insert(0, str(ROOT / "major_project"))
+from model_runtime.anc_model import AttentionNearestCentroid
 MODEL_NAME = "BAAI/bge-base-en-v1.5"
 TARGETS = ["Level", "Execution_Success"]
 SEED = 42
