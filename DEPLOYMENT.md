@@ -46,6 +46,8 @@ Run Alembic migrations before serving traffic:
 
     alembic upgrade head
 
+After migrations, the API startup creates the first active administrator from INITIAL_ADMIN_EMAIL, INITIAL_ADMIN_USERNAME, and INITIAL_ADMIN_PASSWORD if no administrator exists yet. Use a unique, strong password and keep these values private.
+
 The API expects model files at /app/model-artifacts/major_project/modelbert/. Upload the model .pkl files and corresponding labels_*.npy files for each model you want enabled. Use a private persistent disk or object-storage sync. These files are not committed to Git.
 
 Health check: /health. Production API docs are disabled by default.
