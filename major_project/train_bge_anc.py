@@ -45,36 +45,36 @@ SEED = 42
 # Lightweight, deterministic query-shape features complement BGE semantics.
 # They are computed identically during training and backend inference.
 QUERY_PATTERNS = [
-    r"\\b(sum|average|avg|count|minimum|maximum|min|max|mean|median)\\b",
-    r"\\b(group(?:ed)? by|per|for each|by)\\b",
-    r"\\b(top|bottom|highest|lowest|rank|ranking)\\b",
-    r"\\b(trend|moving average|running total|cumulative|year.over.year|growth)\\b",
-    r"\\b(compare|comparison|difference|versus|\\bvs\\b)\\b",
-    r"\\b(subquery|above.average|below.average|percentile)\\b",
-    r"\\b(window|lag|lead|partition)\\b",
-    r"\\b(distinct|unique)\\b",
-    r"\\b(all|every|each|only)\\b",
-    r"\\b(and|or)\\b",
-    r"\\b(between|greater than|less than|above|below|equal|exactly|at least|at most)\\b",
-    r"\\b(month|year|quarter|day|date|weekly|monthly|quarterly|daily)\\b",
-    r"\\b(limit|first|last|recent)\\b",
-    r"\\b(how many|number of|count)\\b",
-    r"\\b(percentage|percent|share|split|ratio)\\b",
-    r"\\b(per unit|per order|by region|by product|by category)\\b",
+    r"\b(sum|average|avg|count|minimum|maximum|min|max|mean|median)\b",
+    r"\b(group(?:ed)? by|per|for each|by)\b",
+    r"\b(top|bottom|highest|lowest|rank|ranking)\b",
+    r"\b(trend|moving average|running total|cumulative|year.over.year|growth)\b",
+    r"\b(compare|comparison|difference|versus|\bvs\b)\b",
+    r"\b(subquery|above.average|below.average|percentile)\b",
+    r"\b(window|lag|lead|partition)\b",
+    r"\b(distinct|unique)\b",
+    r"\b(all|every|each|only)\b",
+    r"\b(and|or)\b",
+    r"\b(between|greater than|less than|above|below|equal|exactly|at least|at most)\b",
+    r"\b(month|year|quarter|day|date|weekly|monthly|quarterly|daily)\b",
+    r"\b(limit|first|last|recent)\b",
+    r"\b(how many|number of|count)\b",
+    r"\b(percentage|percent|share|split|ratio)\b",
+    r"\b(per unit|per order|by region|by product|by category)\b",
 ]
 
 
 def query_structure_features(texts):
     rows = []
     for value in texts:
-        text = re.sub(r"\\s+", " ", str(value).strip().lower())
+        text = re.sub(r"\s+", " ", str(value).strip().lower())
         tokens = re.findall(r"[a-z0-9_]+", text)
         count = max(len(tokens), 1)
         row = [
             min(len(tokens), 40) / 40.0,
             len(set(tokens)) / count,
             min(sum(token.isdigit() for token in tokens), 4) / 4.0,
-            min(len(re.findall(r"\\b(and|or)\\b", text)), 4) / 4.0,
+            min(len(re.findall(r"\b(and|or)\b", text)), 4) / 4.0,
         ]
         row.extend(min(len(re.findall(pattern, text)), 3) / 3.0 for pattern in QUERY_PATTERNS)
         rows.append(row)
@@ -174,7 +174,7 @@ def load_texts_and_labels(path: Path):
 def clean_queries(values):
     # Preserve negation, quantifiers, tense and SQL-related wording. Removing
     # stopwords/lemmatizing can erase meaning important to NL-to-SQL queries.
-    return [re.sub(r"\\s+", " ", str(value)).strip() for value in values]
+    return [re.sub(r"\s+", " ", str(value)).strip() for value in values]
 
 
 def embed_texts(texts):
@@ -272,6 +272,8 @@ def main():
         )
         X_train, X_test = X[train_idx], X[test_idx]
         y_train, y_test = y[train_idx], y[test_idx]
+        train_classes, train_counts = np.unique(y_train, return_counts=True)
+        majority_class = train_classes[np.argmax(train_counts)]
 
         # ANC has class centroids and is not changed by duplicating identical
         # rows. Hyperparameter search sees training rows only.
