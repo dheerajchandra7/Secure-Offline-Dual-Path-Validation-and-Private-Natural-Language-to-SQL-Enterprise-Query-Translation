@@ -1,12 +1,21 @@
-# BGE-Base ANC runtime artifacts
+# Generated model artifacts
 
-This directory is intentionally kept free of committed model binaries.
+This directory is created by the BGE-Base + ANC training notebook or train_bge_anc.py.
 
-Run `BGE_Base_ANC_Train_Test_Only.ipynb` with the working directory set to `major_project/`. The notebook writes these runtime files here:
+Expected classifier files:
+- BGE_Base_Embeddings_Level_MLP_model.pkl
+- BGE_Base_Embeddings_Level_QDA_model.pkl
+- BGE_Base_Embeddings_Level_GBM_model.pkl
+- BGE_Base_Embeddings_Level_Proposed_model.pkl
+- BGE_Base_Embeddings_Execution_Success_MLP_model.pkl
+- BGE_Base_Embeddings_Execution_Success_QDA_model.pkl
+- BGE_Base_Embeddings_Execution_Success_GBM_model.pkl
+- BGE_Base_Embeddings_Execution_Success_Proposed_model.pkl
 
-- `BGE_Base_Embeddings_{Level|Execution_Success}_{MLP|QDA|GBM|Proposed}_model.pkl`
-- `labels_Level.npy`
-- `labels_Execution_Success.npy`
-- `X_BGE_Base_Embeddings_NL_Query_only.pkl` (embedding cache)
+Expected label mappings:
+- labels_Level.npy
+- labels_Execution_Success.npy
 
-The backend requires the matching classifier and label file. Store generated files in a persistent, private artifact volume for deployment; do not commit them to the source repository.
+Additional outputs include evaluation_metrics.json and the raw-query BGE embedding cache X_BGE_Base_Embeddings_NL_Query_raw_v2.pkl.
+
+Binary model files, arrays, caches, and generated evaluation outputs are intentionally gitignored. Transfer the required model .pkl and labels .npy files to private deployment storage using the directory layout in DEPLOYMENT.md.
