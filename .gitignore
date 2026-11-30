@@ -31,3 +31,11 @@ build/
 Thumbs.db
 .vscode/
 .idea/
+
+# Generated BGE-Base ANC runtime artifacts (keep out of source control)
+major_project/modelbert/*.pkl
+major_project/modelbert/*.npy
+major_project/modelbert/*.npz
+major_project/modelbert/*.keras
+major_project/modelbert/*.pt
+modelbert/
