@@ -307,6 +307,10 @@ def main():
             report.update({
                 "target": target, "algorithm": algorithm,
                 "train_size": int(len(train_idx)), "test_size": int(len(test_idx)),
+                "majority_baseline_accuracy": round(float(np.mean(y_test == majority_class) * 100), 3),
+                "train_class_counts": {
+                    str(k): int(v) for k, v in zip(*np.unique(y_train, return_counts=True))
+                },
                 "test_class_counts": {
                     str(k): int(v) for k, v in zip(*np.unique(y_test, return_counts=True))
                 },
