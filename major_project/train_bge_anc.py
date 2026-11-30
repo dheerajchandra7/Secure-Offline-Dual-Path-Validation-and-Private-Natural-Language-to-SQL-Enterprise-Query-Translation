@@ -11,15 +11,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 import joblib
 import numpy as np
 import pandas as pd
 import torch
-from scipy.special import softmax
 from transformers import AutoModel, AutoTokenizer
-from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.decomposition import PCA
 from sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis
 from sklearn.ensemble import GradientBoostingClassifier
@@ -38,6 +37,8 @@ DATA_CANDIDATES = [
     ROOT / "Dataset" / "benchmark_results.csv",
 ]
 MODEL_DIR = ROOT / "major_project" / "modelbert"
+sys.path.insert(0, str(ROOT / "backend"))
+from app.services.anc_model import AttentionNearestCentroid
 MODEL_NAME = "BAAI/bge-base-en-v1.5"
 TARGETS = ["Level", "Execution_Success"]
 SEED = 42
@@ -81,79 +82,6 @@ def query_structure_features(texts):
     values = np.asarray(rows, dtype=np.float32)
     norms = np.linalg.norm(values, axis=1, keepdims=True)
     return 0.35 * values / np.maximum(norms, 1e-8)
-
-
-class AttentionNearestCentroid(BaseEstimator, ClassifierMixin):
-    """Attention-weighted cosine nearest-centroid classifier for BGE vectors."""
-
-    def __init__(self, attention_temperature=1.0, attention_smoothing=0.90,
-                 variance_epsilon=1e-6, distance_temperature=0.20,
-                 class_prior_strength=0.0):
-        self.attention_temperature = attention_temperature
-        self.attention_smoothing = attention_smoothing
-        self.variance_epsilon = variance_epsilon
-        self.distance_temperature = distance_temperature
-        self.class_prior_strength = class_prior_strength
-
-    def fit(self, X, y):
-        X, y = np.asarray(X, dtype=np.float64), np.asarray(y)
-        if X.ndim != 2 or len(X) != len(y) or not np.isfinite(X).all():
-            raise ValueError("Invalid feature matrix or labels.")
-        if not 0 <= self.attention_smoothing <= 1:
-            raise ValueError("attention_smoothing must be between 0 and 1.")
-        self.classes_, counts = np.unique(y, return_counts=True)
-        if len(self.classes_) < 2:
-            raise ValueError("ANC requires at least two classes.")
-        self.n_features_in_ = X.shape[1]
-        mean = X.mean(axis=0)
-        between, within, centroids = np.zeros(X.shape[1]), np.zeros(X.shape[1]), []
-        for label in self.classes_:
-            part = X[y == label]
-            center = part.mean(axis=0)
-            centroids.append(center)
-            between += len(part) * (center - mean) ** 2
-            within += ((part - center) ** 2).sum(axis=0)
-        centers = np.vstack(centroids)
-        self.centroids_ = centers / np.maximum(
-            np.linalg.norm(centers, axis=1, keepdims=True), self.variance_epsilon
-        )
-        scores = between / (within + self.variance_epsilon)
-        scale = np.median(scores[np.isfinite(scores)]) if np.isfinite(scores).any() else 1.0
-        scores = np.clip(scores / max(float(scale), self.variance_epsilon), 0, 10)
-        scores = scores / max(float(self.attention_temperature), self.variance_epsilon)
-        scores -= scores.max()
-        learned = softmax(scores)
-        uniform = np.full(self.n_features_in_, 1.0 / self.n_features_in_)
-        self.attention_weights_ = (
-            (1 - self.attention_smoothing) * learned
-            + self.attention_smoothing * uniform
-        )
-        self.class_count_ = dict(zip(self.classes_.tolist(), counts.tolist()))
-        self.class_prior_ = counts.astype(np.float64) / counts.sum()
-        return self
-
-    def _distances(self, X):
-        X = np.asarray(X, dtype=np.float64)
-        if X.ndim != 2 or X.shape[1] != self.n_features_in_:
-            raise ValueError("Feature dimension mismatch.")
-        w = self.attention_weights_[None, :]
-        xn = np.sqrt((w * X ** 2).sum(axis=1, keepdims=True))
-        cn = np.sqrt((w * self.centroids_ ** 2).sum(axis=1, keepdims=True)).T
-        sim = (X * w) @ self.centroids_.T
-        sim /= np.maximum(xn * cn, self.variance_epsilon)
-        return 1 - np.clip(sim, -1, 1)
-
-    def predict(self, X):
-        return self.classes_[np.argmax(self.predict_proba(X), axis=1)]
-
-    def predict_proba(self, X):
-        d = self._distances(X)
-        logits = -d / max(self.distance_temperature, self.variance_epsilon)
-        if self.class_prior_strength > 0:
-            logits += self.class_prior_strength * np.log(
-                np.maximum(self.class_prior_[None, :], self.variance_epsilon)
-            )
-        return softmax(logits, axis=1)
 
 
 def load_texts_and_labels(path: Path):
