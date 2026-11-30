@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 import numpy as np
 from app.services.model_registry import InvalidPredictionInput, ModelInferenceError, ModelSpec
+from app.services.anc_model import AttentionNearestCentroid  # ensure portable joblib class is importable
 
 _LOCK = threading.RLock()
 MODEL_NAME = "BAAI/bge-base-en-v1.5"
