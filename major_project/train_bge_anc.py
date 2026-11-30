@@ -129,11 +129,17 @@ def clean_queries(values):
     from nltk.stem import WordNetLemmatizer
     from nltk.tokenize import word_tokenize
 
-    for resource in ("punkt", "punkt_tab", "stopwords", "wordnet"):
+    resources = {
+        "punkt": "tokenizers/punkt",
+        "punkt_tab": "tokenizers/punkt_tab",
+        "stopwords": "corpora/stopwords",
+        "wordnet": "corpora/wordnet",
+    }
+    for package, resource_path in resources.items():
         try:
-            nltk.data.find(resource)
+            nltk.data.find(resource_path)
         except LookupError:
-            nltk.download(resource, quiet=True)
+            nltk.download(package, quiet=True)
     stop, lemma = set(stopwords.words("english")), WordNetLemmatizer()
     return [
         " ".join(lemma.lemmatize(t) for t in word_tokenize(str(v).lower())
