@@ -146,7 +146,7 @@ def tune_anc_on_training_data(X_train, y_train, target):
         scoring="accuracy", cv=cv, n_jobs=-1, refit=True, error_score=np.nan,
     )
     search.fit(X_train, y_train)
-    print(f"[{target}] ANC train-only CV macro-F1: {search.best_score_ * 100:.2f}%")
+    print(f"[{target}] ANC train-only CV accuracy: {search.best_score_ * 100:.2f}%")
     print(f"[{target}] ANC parameters: {search.best_params_}")
     return search.best_estimator_
 
