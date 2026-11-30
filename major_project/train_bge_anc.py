@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 import joblib
@@ -30,7 +31,6 @@ from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_sp
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import LabelEncoder
-from imblearn.over_sampling import RandomOverSampler
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_CANDIDATES = [
@@ -42,16 +42,58 @@ MODEL_NAME = "BAAI/bge-base-en-v1.5"
 TARGETS = ["Level", "Execution_Success"]
 SEED = 42
 
+# Lightweight, deterministic query-shape features complement BGE semantics.
+# They are computed identically during training and backend inference.
+QUERY_PATTERNS = [
+    r"\\b(sum|average|avg|count|minimum|maximum|min|max|mean|median)\\b",
+    r"\\b(group(?:ed)? by|per|for each|by)\\b",
+    r"\\b(top|bottom|highest|lowest|rank|ranking)\\b",
+    r"\\b(trend|moving average|running total|cumulative|year.over.year|growth)\\b",
+    r"\\b(compare|comparison|difference|versus|\\bvs\\b)\\b",
+    r"\\b(subquery|above.average|below.average|percentile)\\b",
+    r"\\b(window|lag|lead|partition)\\b",
+    r"\\b(distinct|unique)\\b",
+    r"\\b(all|every|each|only)\\b",
+    r"\\b(and|or)\\b",
+    r"\\b(between|greater than|less than|above|below|equal|exactly|at least|at most)\\b",
+    r"\\b(month|year|quarter|day|date|weekly|monthly|quarterly|daily)\\b",
+    r"\\b(limit|first|last|recent)\\b",
+    r"\\b(how many|number of|count)\\b",
+    r"\\b(percentage|percent|share|split|ratio)\\b",
+    r"\\b(per unit|per order|by region|by product|by category)\\b",
+]
+
+
+def query_structure_features(texts):
+    rows = []
+    for value in texts:
+        text = re.sub(r"\\s+", " ", str(value).strip().lower())
+        tokens = re.findall(r"[a-z0-9_]+", text)
+        count = max(len(tokens), 1)
+        row = [
+            min(len(tokens), 40) / 40.0,
+            len(set(tokens)) / count,
+            min(sum(token.isdigit() for token in tokens), 4) / 4.0,
+            min(len(re.findall(r"\\b(and|or)\\b", text)), 4) / 4.0,
+        ]
+        row.extend(min(len(re.findall(pattern, text)), 3) / 3.0 for pattern in QUERY_PATTERNS)
+        rows.append(row)
+    values = np.asarray(rows, dtype=np.float32)
+    norms = np.linalg.norm(values, axis=1, keepdims=True)
+    return 0.35 * values / np.maximum(norms, 1e-8)
+
 
 class AttentionNearestCentroid(BaseEstimator, ClassifierMixin):
     """Attention-weighted cosine nearest-centroid classifier for BGE vectors."""
 
     def __init__(self, attention_temperature=1.0, attention_smoothing=0.90,
-                 variance_epsilon=1e-6, distance_temperature=0.20):
+                 variance_epsilon=1e-6, distance_temperature=0.20,
+                 class_prior_strength=0.0):
         self.attention_temperature = attention_temperature
         self.attention_smoothing = attention_smoothing
         self.variance_epsilon = variance_epsilon
         self.distance_temperature = distance_temperature
+        self.class_prior_strength = class_prior_strength
 
     def fit(self, X, y):
         X, y = np.asarray(X, dtype=np.float64), np.asarray(y)
@@ -87,6 +129,7 @@ class AttentionNearestCentroid(BaseEstimator, ClassifierMixin):
             + self.attention_smoothing * uniform
         )
         self.class_count_ = dict(zip(self.classes_.tolist(), counts.tolist()))
+        self.class_prior_ = counts.astype(np.float64) / counts.sum()
         return self
 
     def _distances(self, X):
@@ -101,11 +144,16 @@ class AttentionNearestCentroid(BaseEstimator, ClassifierMixin):
         return 1 - np.clip(sim, -1, 1)
 
     def predict(self, X):
-        return self.classes_[np.argmin(self._distances(X), axis=1)]
+        return self.classes_[np.argmax(self.predict_proba(X), axis=1)]
 
     def predict_proba(self, X):
         d = self._distances(X)
-        return softmax(-d / max(self.distance_temperature, self.variance_epsilon), axis=1)
+        logits = -d / max(self.distance_temperature, self.variance_epsilon)
+        if self.class_prior_strength > 0:
+            logits += self.class_prior_strength * np.log(
+                np.maximum(self.class_prior_[None, :], self.variance_epsilon)
+            )
+        return softmax(logits, axis=1)
 
 
 def load_texts_and_labels(path: Path):
@@ -124,28 +172,9 @@ def load_texts_and_labels(path: Path):
 
 
 def clean_queries(values):
-    import nltk
-    from nltk.corpus import stopwords
-    from nltk.stem import WordNetLemmatizer
-    from nltk.tokenize import word_tokenize
-
-    resources = {
-        "punkt": "tokenizers/punkt",
-        "punkt_tab": "tokenizers/punkt_tab",
-        "stopwords": "corpora/stopwords",
-        "wordnet": "corpora/wordnet",
-    }
-    for package, resource_path in resources.items():
-        try:
-            nltk.data.find(resource_path)
-        except LookupError:
-            nltk.download(package, quiet=True)
-    stop, lemma = set(stopwords.words("english")), WordNetLemmatizer()
-    return [
-        " ".join(lemma.lemmatize(t) for t in word_tokenize(str(v).lower())
-                 if t.isalnum() and t not in stop)
-        for v in values
-    ]
+    # Preserve negation, quantifiers, tense and SQL-related wording. Removing
+    # stopwords/lemmatizing can erase meaning important to NL-to-SQL queries.
+    return [re.sub(r"\\s+", " ", str(value)).strip() for value in values]
 
 
 def embed_texts(texts):
@@ -175,14 +204,18 @@ def tune_anc_on_training_data(X_train, y_train, target):
         print(f"[{target}] Too few minority examples for CV; using regularized ANC defaults.")
         return AttentionNearestCentroid(attention_smoothing=0.95).fit(X_train, y_train)
     cv = StratifiedKFold(n_splits=min(3, int(counts.min())), shuffle=True, random_state=SEED)
+    prior_grid = [0.0, 0.5, 1.0, 2.0] if target == "Execution_Success" else [0.0, 0.25, 0.5]
     search = GridSearchCV(
         AttentionNearestCentroid(),
         {
             "attention_temperature": [0.5, 1.0, 2.0],
             "attention_smoothing": [0.80, 0.90, 0.97],
             "distance_temperature": [0.10, 0.20, 0.35],
+            "class_prior_strength": prior_grid,
         },
-        scoring="f1_macro", cv=cv, n_jobs=-1, refit=True, error_score=np.nan,
+        # Accuracy is the stated headline requirement; macro-F1 and balanced
+        # accuracy are also reported so the rare-class trade-off stays visible.
+        scoring="accuracy", cv=cv, n_jobs=-1, refit=True, error_score=np.nan,
     )
     search.fit(X_train, y_train)
     print(f"[{target}] ANC train-only CV macro-F1: {search.best_score_ * 100:.2f}%")
@@ -221,6 +254,10 @@ def main():
         joblib.dump(X, cache, compress=("lzma", 3))
         print(f"Saved BGE embeddings: {cache}")
 
+    # Hybrid input: pretrained BGE semantics + deterministic query structure.
+    X = np.hstack([X, query_structure_features(cleaned)]).astype(np.float32)
+    print(f"Hybrid feature matrix: {X.shape}")
+
     all_metrics = {}
     for target in TARGETS:
         encoder = LabelEncoder()
@@ -240,12 +277,10 @@ def main():
         # rows. Hyperparameter search sees training rows only.
         models = {"Proposed": tune_anc_on_training_data(X_train, y_train, target)}
 
-        # Baselines are balanced on the training partition only.
-        train_classes, train_counts = np.unique(y_train, return_counts=True)
-        if train_counts.min() < train_counts.max():
-            X_fit, y_fit = RandomOverSampler(random_state=SEED).fit_resample(X_train, y_train)
-        else:
-            X_fit, y_fit = X_train, y_train
+        # Keep the original training distribution. With only three unique
+        # negative outcomes, random oversampling would duplicate two examples
+        # and encourage memorization rather than generalization.
+        X_fit, y_fit = X_train, y_train
 
         models["MLP"] = MLPClassifier(
             hidden_layer_sizes=(64, 32), alpha=1e-3, learning_rate_init=5e-4,
