@@ -7,7 +7,21 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 import numpy as np
 from app.services.model_registry import InvalidPredictionInput, ModelInferenceError, ModelSpec
-from app.services.anc_model import AttentionNearestCentroid  # ensure portable joblib class is importable
+
+# Load the shared estimator used by the local notebook and training script.
+_RUNTIME_DIR = None
+for _base in Path(__file__).resolve().parents:
+    if (_base / "major_project" / "model_runtime" / "anc_model.py").is_file():
+        _RUNTIME_DIR = _base / "major_project"
+        break
+    if (_base / "model_runtime" / "anc_model.py").is_file():
+        _RUNTIME_DIR = _base
+        break
+if _RUNTIME_DIR is None:
+    raise RuntimeError("Cannot locate major_project/model_runtime/anc_model.py")
+if str(_RUNTIME_DIR) not in __import__("sys").path:
+    __import__("sys").path.insert(0, str(_RUNTIME_DIR))
+from model_runtime.anc_model import AttentionNearestCentroid  # noqa: F401
 
 _LOCK = threading.RLock()
 MODEL_NAME = "BAAI/bge-base-en-v1.5"
