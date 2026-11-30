@@ -25,6 +25,26 @@ def _load_encoder():
     except Exception as exc:
         raise ModelInferenceError("Could not load BAAI/bge-base-en-v1.5. Verify network access and backend ML dependencies.") from exc
 
+QUERY_PATTERNS = [
+    r"\b(sum|average|avg|count|minimum|maximum|min|max|mean|median)\b",
+    r"\b(group(?:ed)? by|per|for each|by)\b",
+    r"\b(top|bottom|highest|lowest|rank|ranking)\b",
+    r"\b(trend|moving average|running total|cumulative|year.over.year|growth)\b",
+    r"\b(compare|comparison|difference|versus|\bvs\b)\b",
+    r"\b(subquery|above.average|below.average|percentile)\b",
+    r"\b(window|lag|lead|partition)\b",
+    r"\b(distinct|unique)\b",
+    r"\b(all|every|each|only)\b",
+    r"\b(and|or)\b",
+    r"\b(between|greater than|less than|above|below|equal|exactly|at least|at most)\b",
+    r"\b(month|year|quarter|day|date|weekly|monthly|quarterly|daily)\b",
+    r"\b(limit|first|last|recent)\b",
+    r"\b(how many|number of|count)\b",
+    r"\b(percentage|percent|share|split|ratio)\b",
+    r"\b(per unit|per order|by region|by product|by category)\b",
+]
+
+
 def _clean_queries(records: Sequence[Mapping[str, Any]]) -> list[str]:
     if not records:
         raise InvalidPredictionInput("At least one record is required.")
@@ -37,17 +57,29 @@ def _clean_queries(records: Sequence[Mapping[str, Any]]) -> list[str]:
             raise InvalidPredictionInput(f"Record {i}: NL_Query must be a non-empty string.")
         if len(value) > 50000:
             raise InvalidPredictionInput(f"Record {i}: NL_Query is too long.")
-        values.append(value)
-    try:
-        from nltk.tokenize import word_tokenize
-        from nltk.corpus import stopwords
-        from nltk.stem import WordNetLemmatizer
-        stop = set(stopwords.words("english"))
-        lemma = WordNetLemmatizer()
-        return [" ".join(lemma.lemmatize(t) for t in word_tokenize(v.lower())
-                         if t.isalnum() and t not in stop) for v in values]
-    except LookupError as exc:
-        raise ModelInferenceError("Install NLTK punkt, punkt_tab, stopwords and wordnet resources before inference.") from exc
+        # Keep natural wording intact; stopword removal can delete negation
+        # and quantifiers that are important to SQL intent.
+        values.append(re.sub(r"\s+", " ", value).strip())
+    return values
+
+
+def _query_structure_features(texts: list[str]) -> np.ndarray:
+    rows = []
+    for value in texts:
+        text = re.sub(r"\s+", " ", str(value).strip().lower())
+        tokens = re.findall(r"[a-z0-9_]+", text)
+        count = max(len(tokens), 1)
+        row = [
+            min(len(tokens), 40) / 40.0,
+            len(set(tokens)) / count,
+            min(sum(token.isdigit() for token in tokens), 4) / 4.0,
+            min(len(re.findall(r"\b(and|or)\b", text)), 4) / 4.0,
+        ]
+        row.extend(min(len(re.findall(pattern, text)), 3) / 3.0 for pattern in QUERY_PATTERNS)
+        rows.append(row)
+    values = np.asarray(rows, dtype=np.float32)
+    norms = np.linalg.norm(values, axis=1, keepdims=True)
+    return 0.35 * values / np.maximum(norms, 1e-8)
 
 def _embed(texts: list[str]) -> np.ndarray:
     tokenizer, encoder, device, torch = _load_encoder()
@@ -91,7 +123,7 @@ class BGEBaseNotebookAdapter:
         model_path = artifact_root / model.artifact_path
         classifier, labels = _load_classifier(str(model_path), str(labels_path))
         queries = _clean_queries(records)
-        features = _embed(queries)
+        features = np.hstack([_embed(queries), _query_structure_features(queries)]).astype(np.float32)
         try:
             with _LOCK:
                 predicted = np.asarray(classifier.predict(features))
