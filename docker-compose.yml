@@ -13,21 +13,26 @@ services:
       timeout: 3s
       retries: 10
     restart: unless-stopped
+
   migrate:
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
     env_file:
       - ./backend/.env
     environment:
       DATABASE_URL: postgresql+psycopg://app_user:${POSTGRES_PASSWORD}@db:5432/dualpath
     command: ["alembic", "upgrade", "head"]
+    working_dir: /app
     depends_on:
       db:
         condition: service_healthy
     restart: "no"
+
   api:
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
     env_file:
       - ./backend/.env
     environment:
@@ -42,10 +47,10 @@ services:
         condition: service_completed_successfully
     volumes:
       - uploads_data:/app/var/uploads
-      - ./TF_IDF_NN:/app/model-artifacts/TF_IDF_NN:ro
-      - ./modelbert:/app/model-artifacts/modelbert:ro
-      - ./Advanced_BERT_By_Vamshi_NLP:/app/model-artifacts/Advanced_BERT_By_Vamshi_NLP:ro
+      - ./major_project/modelbert:/app/model-artifacts/major_project/modelbert:ro
+    working_dir: /app
     restart: unless-stopped
+
   frontend:
     build:
       context: ./frontend
@@ -56,6 +61,7 @@ services:
     depends_on:
       - api
     restart: unless-stopped
+
 volumes:
   postgres_data:
   uploads_data:
