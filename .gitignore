@@ -38,4 +38,6 @@ major_project/modelbert/*.npy
 major_project/modelbert/*.npz
 major_project/modelbert/*.keras
 major_project/modelbert/*.pt
+major_project/modelbert/evaluation_metrics.json
+major_project/modelbert/cleaned_data.csv
 modelbert/
