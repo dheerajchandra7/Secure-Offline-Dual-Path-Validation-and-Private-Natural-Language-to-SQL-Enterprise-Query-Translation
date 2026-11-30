@@ -21,7 +21,5 @@ class MetricsCalculator:
             "Recall": recall_score(y_true, y_pred, average="macro", zero_division=0) * 100,
             "F1-Score": f1_score(y_true, y_pred, average="macro", zero_division=0) * 100,
         }
-        self.metrics_df = pd.concat(
-            [self.metrics_df, pd.DataFrame([row])], ignore_index=True
-        )
+        self.metrics_df.loc[len(self.metrics_df)] = row
         return row
